@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>🌿 Catalogo Completo Piante del Mondo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-success">
+        <div class="container">
+            <a class="navbar-brand fw-bold"><i class="bi bi-leaf"></i> Catalogo Piante</a>
+            
+            <!-- *** MODIFICA 1: Aggiunto id="searchForm" al form *** -->
+            <form id="searchForm" class="d-flex w-50">
+                <input class="form-control me-2" type="search" id="searchInput" placeholder="Cerca pianta (es. ficus, rosa)...">
+                <select id="filterHumidity" class="form-select me-2" style="width: auto;">
+                    <option value="">Umidità</option>
+                    <option value="low">Bassa (0-40%)</option>
+                    <option value="medium">Media (40-70%)</option>
+                    <option value="high">Alta (>70%)</option>
+                </select>
+                <button class="btn btn-outline-light" type="submit"><i class="bi bi-search"></i></button>
+            </form>
+        </div>
+    </nav>
+
+    <!-- Lista Piante -->
+    <div id="plantList" class="container my-4">
+        <div class="row" id="plantsRow"></div>
+        <!-- Rimosso il bottone "Carica altre" per semplicità, la ricerca ora gestisce tutto -->
+    </div>
+
+    <!-- Dettaglio Pianta -->
+    <div id="plantDetail" class="container my-4" style="display: none;">
+        <button class="btn btn-secondary mb-3" onclick="backToList()"><i class="bi bi-arrow-left"></i> Torna alla lista</button>
+        <div class="row">
+            <div class="col-md-5">
+                <img id="detailImage" class="img-fluid rounded shadow">
+            </div>
+            <div class="col-md-7">
+                <h1 id="detailName"></h1>
+                <p class="lead" id="detailScientific"></p>
+                <div class="row mb-3">
+                    <div class="col"><span class="badge bg-primary">🌡️ <span id="detailTemp"></span></span></div>
+                    <div class="col"><span class="badge bg-info">💧 <span id="detailHumidity"></span>%</span></div>
+                    <div class="col"><span class="badge bg-warning">☀️ <span id="detailLight"></span></span></div>
+                </div>
+                <h3><i class="bi bi-heart-fill text-danger"></i> Cura Dettagliata</h3>
+                <table class="table table-striped">
+                    <tr><td><strong>Umidità</strong></td><td id="humidity"></td></tr>
+                    <tr><td><strong>Luce</strong></td><td id="sunlight"></td></tr>
+                    <tr><td><strong>Annaffiatura</strong></td><td id="watering"></td></tr>
+                    <tr><td><strong>Temperatura</strong></td><td id="temperature"></td></tr>
+                    <tr><td><strong>Suolo pH</strong></td><td id="soil"></td></tr>
+                    <tr><td><strong>Fertilizzante</strong></td><td id="fertilizer"></td></tr>
+                    <tr><td><strong>Potatura</strong></td><td id="pruning"></td></tr>
+                    <tr><td><strong>Moltiplicazione</strong></td><td id="propagation"></td></tr>
+                    <tr><td><strong>Tossicità</strong></td><td id="toxicity"></td></tr>
+                    <tr><td><strong>Livello Manutenzione</strong></td><td id="careLevel"></td></tr>
+                </table>
+                <p id="description"></p>
+                <p><strong>Origine:</strong> <span id="origin"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const TOKEN = 'usr-uIHkrwFcJKYut3XzdxEIeT2BsY2d0PWT3lpw9zn4nI0'; // ⚠️ IMPORTANTE: INSERISCI QUI IL TUO TOKEN
+        let currentPage = 1;
+        let allPlants = [];
+
+        async function fetchPlants(query = '', filters = {}, page = 1) {
+            // Se non c'è token, mostra un errore
+            if (TOKEN === 'INSERISCI_IL_TUO_TOKEN_QUI') {
+                document.getElementById('plantsRow').innerHTML = `
+                    <div class="col-12 text-center text-danger">
+                        <h3>ERRORE: Token API mancante!</h3>
+                        <p>Apri il file HTML con un editor di testo e inserisci il tuo token Trefle nella variabile <code>TOKEN</code> nello script.</p>
+                    </div>`;
+                return [];
+            }
+
+            let url = `https://trefle.io/api/v1/plants?token=${TOKEN}&page=${page}&per_page=24`;
+            if (query) url += `&filter[common_name_or_scientific_name_contains]=${query}`;
+            if (filters.humidity) url += `&filter[habitat_humidity]=${filters.humidity}`;
+            
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`Errore API: ${res.status}`);
+                const data = await res.json();
+                return data.data || [];
+            } catch (error) {
+                console.error("Impossibile caricare le piante:", error);
+                document.getElementById('plantsRow').innerHTML = `
+                    <div class="col-12 text-center text-danger">
+                        <p>Si è verificato un errore durante il caricamento delle piante. Controlla la console del browser (F12) per i dettagli.</p>
+                    </div>`;
+                return [];
+            }
+        }
+
+        function displayPlants(plants, clearPrevious = false) {
+            const row = document.getElementById('plantsRow');
+            if (clearPrevious) {
+                row.innerHTML = '';
+            }
+            if (plants.length === 0 && clearPrevious) {
+                 row.innerHTML = `<div class="col-12 text-center"><p>Nessuna pianta trovata.</p></div>`;
+                 return;
+            }
+            row.innerHTML += plants.map(p => `
+                <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
+                    <div class="card h-100 shadow-sm">
+                        <img src="${p.image_url || 'https://via.placeholder.com/300x200?text=Nessuna+Immagine'}" class="card-img-top" alt="${p.common_name}" onerror="this.onerror=null;this.src='https://via.placeholder.com/300x200?text=Immagine+non+disponibile';">
+                        <div class="card-body">
+                            <h6 class="card-title">${p.common_name || 'Nome comune non disponibile'}</h6>
+                            <p class="small text-muted">${p.scientific_name}</p>
+                            <button class="btn btn-success btn-sm w-100" onclick="showDetail('${p.id}')">
+                                <i class="bi bi-eye"></i> Dettagli
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function showDetail(id) {
+            document.getElementById('plantList').style.display = 'none';
+            document.getElementById('plantDetail').style.display = 'block';
+
+            const res = await fetch(`https://trefle.io/api/v1/plants/${id}?token=${TOKEN}`);
+            const plantData = await res.json();
+            const p = plantData.data;
+
+            document.getElementById('detailImage').src = p.image_url || 'https://via.placeholder.com/500?text=🌿';
+            document.getElementById('detailName').innerText = p.common_name || p.scientific_name;
+            document.getElementById('detailScientific').innerText = p.scientific_name;
+            
+            // Dettagli di cura
+            document.getElementById('humidity').innerText = p.habitat?.humidity || 'N/D';
+            document.getElementById('sunlight').innerText = p.specifications?.sunlight || 'N/D';
+            document.getElementById('watering').innerText = p.specifications?.watering || 'N/D';
+            document.getElementById('temperature').innerText = `Min: ${p.growth?.minimum_temperature?.value || 'N/D'}°C, Max: ${p.growth?.maximum_temperature?.value || 'N/D'}°C`;
+            document.getElementById('soil').innerText = p.specifications?.soil || 'N/D';
+            document.getElementById('careLevel').innerText = p.growth?.care_level || 'N/D';
+            document.getElementById('fertilizer').innerText = p.specifications?.fertilizer || 'N/D';
+            document.getElementById('pruning').innerText = p.specifications?.pruning || 'N/D';
+            document.getElementById('propagation').innerText = p.specifications?.propagation || 'N/D';
+            document.getElementById('toxicity').innerText = p.toxicity ? (p.toxicity.is_toxic ? 'Sì, tossica' : 'No, non tossica') : 'N/D';
+            
+            document.getElementById('description').innerText = p.description || 'Nessuna descrizione disponibile.';
+            document.getElementById('origin').innerText = p.origin || 'N/D';
+        }
+
+        function backToList() {
+            document.getElementById('plantList').style.display = 'block';
+            document.getElementById('plantDetail').style.display = 'none';
+        }
+
+        // ######################################################################
+        // ###   NUOVA FUNZIONE DI RICERCA CORRETTA                           ###
+        // ######################################################################
+        async function handleSearch() {
+            const query = document.getElementById('searchInput').value;
+            // Se la ricerca è vuota, ricarica la lista iniziale
+            if (query.trim() === '') {
+                currentPage = 1;
+                const initialPlants = await fetchPlants('', {}, currentPage);
+                displayPlants(initialPlants, true); // true per pulire la lista
+            } else {
+                currentPage = 1;
+                const searchResults = await fetchPlants(query, {}, currentPage);
+                displayPlants(searchResults, true);
+            }
+        }
+
+        // ######################################################################
+        // ###   GESTIONE EVENTI DEL FORM (LA PARTE FONDAMENTALE)             ###
+        // ######################################################################
+        document.getElementById('searchForm').addEventListener('submit', function(event) {
+            // Questa è la riga magica che ferma il ricaricamento della pagina
+            event.preventDefault(); 
+            
+            // Invece, esegue la nostra funzione di ricerca
+            handleSearch();
+        });
+        
+        // Bonus: Cerca anche mentre scrivi (opzionale)
+        document.getElementById('searchInput').addEventListener('input', handleSearch);
+        document.getElementById('filterHumidity').addEventListener('change', handleSearch);
+
+
+        // Caricamento iniziale della pagina
+        fetchPlants().then(plants => displayPlants(plants, true));
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
